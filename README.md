@@ -34,6 +34,18 @@ npx skills add TUARAN/t3-smart-router
 
 ---
 
+## ✦ 改造过程：从 t3-orchestrator 到 T3智能路由
+
+本仓库是面向中文用户二次开发的**智能路由 harness 技能**：它在 T3 Code（ADE 控制台）的 lead harness 里运行，负责把任务按角色分派给不同 provider/harness、模型和 effort，并维护额度账本。它不是新的 harness，也不是独立后台代理。
+
+1. **Fork 与审阅。** 从 `wincrack07/t3-orchestrator`（MIT）fork 为 `TUARAN/t3-smart-router`，保留上游仓库作为 `upstream`。逐项审阅 `SKILL.md`、两份 `references`、`scripts/ledger.py` 和 `scripts/profiles.py`，确认脚本只读取 T3 模型 manifest、Codex `models_cache.json` 和 settings 中的 `homePath`，不读取凭据；上游 17 项单元测试全部通过。
+2. **重命名与触发语。** 技能 ID 从 `t3-orchestrator` 改为 `t3-smart-router`，对外名称与文档标题统一为 **T3智能路由**；触发语改为 **“帮我智能路由，任务是：……”**，任务范围从“任务是：”之后开始，同时保留“智能路由”“拆给不同模型/线程做”等说法。
+3. **中文化改造。** 翻译 `SKILL.md`、本 README、`references/model-routing.md` 和 `references/usage-limits.md`；`ledger.py`、`profiles.py` 的 docstring、帮助、状态行与错误提示改为中文，JSON 的 `state`/`tier`/`flags` 键值保持英文供程序读取，人类可读输出补充中文说明。
+4. **本土化适配。** 状态目录改为 `~/.local/state/t3-smart-router/`（兼容旧环境变量 `T3_ORCHESTRATOR_STATE`）；`profiles.py` 增加中文模型描述关键词分级；主线程面向用户的汇报默认中文，技术字段与命令保留原文。
+5. **安装与验证。** 安装到 `~/.claude/skills/t3-smart-router`、`~/.codex/skills/t3-smart-router`、`~/.agents/skills/t3-smart-router` 并移除旧的 `t3-orchestrator` 副本；`profiles.py refresh` 写入 42 个模型（2 个 Gemini 模型未分级），`ledger.py status` 正常，17 项单元测试通过。提交 `e176f01 feat: 中文化并改造为 T3智能路由`。
+
+完整设计与过程记录见站内调研文章《T3智能路由：把 t3-orchestrator 改造成中文智能路由 harness 的过程与设计》。
+
 ## ✦ 它做什么
 
 |   |   |
