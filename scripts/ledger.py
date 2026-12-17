@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Provider ledger for t3-orchestrator: which accounts are out of usage, and until when.
+"""T3智能路由的 provider 账本：哪些账号额度已耗尽、何时恢复。
 
-The ledger is one JSON file shared by every run on this machine, because quota
-belongs to the account and not to the project:
+账本是一个本机所有运行共享的 JSON 文件，因为额度属于账号而不是项目：
 
-    ~/.local/state/t3-orchestrator/providers.json
+    ~/.local/state/t3-smart-router/providers.json
 
-Commands (an instance is a T3 `providerInstanceId`, such as `codex-personal`):
+命令（实例指 T3 的 `providerInstanceId`，例如 `codex-personal`）：
 
-    ledger.py status [INSTANCE ...]      what each instance can take right now
+    ledger.py status [INSTANCE ...]      查看每个实例当前可接的任务
     ledger.py limit INSTANCE [--resets-at ISO] [--window 5h|weekly|daily] [--source TEXT]
-    ledger.py probe INSTANCE             a limited instance whose wait is over gets one test task
-    ledger.py ok INSTANCE                the task finished with no quota notice
-    ledger.py broken INSTANCE [--source TEXT]   auth, network or binary failure, not quota
-    ledger.py forget INSTANCE            drop the entry
+    ledger.py probe INSTANCE             对等待结束的受限实例做一次小任务探测
+    ledger.py ok INSTANCE                任务完成且未出现额度提示
+    ledger.py broken INSTANCE [--source TEXT]   认证、网络或二进制失败，不是额度问题
+    ledger.py forget INSTANCE            删除记录
 
-`status` prints one of: available, limited, ready_to_probe, probing, broken.
-Give work only to `available`, and one small task to `ready_to_probe` after
-running `probe`. Add --json to any command for machine-readable output.
+`status` 输出的 state 之一：available、limited、ready_to_probe、probing、broken。
+只给 `available` 派活；`ready_to_probe` 在运行 `probe` 后只给一个小任务。
+任何命令加 `--json` 可输出机器可读结果。
 
-Standard library only. Never put tokens or credentials in --source.
+仅使用标准库。不要在 --source 中放 token 或凭据。
 """
 import argparse
 import contextlib
@@ -33,21 +32,33 @@ import tempfile
 
 try:
     import fcntl
-except ImportError:  # Windows: no advisory lock, the atomic rename still applies
+except ImportError:  # Windows 没有 advisory lock；原子替换仍然生效
     fcntl = None
 
 HOUR = dt.timedelta(hours=1)
 WINDOWS = ("5h", "weekly", "daily", "unknown")
 SOURCE_LIMIT = 200
+STATE_LABELS = {
+    "available": "可用",
+    "limited": "额度受限",
+    "ready_to_probe": "可探测",
+    "probing": "探测中",
+    "broken": "故障",
+}
 
 
 def state_dir(override=None):
-    path = override or os.environ.get("T3_ORCHESTRATOR_STATE") or "~/.local/state/t3-orchestrator"
+    path = (
+        override
+        or os.environ.get("T3_SMART_ROUTER_STATE")
+        or os.environ.get("T3_ORCHESTRATOR_STATE")
+        or "~/.local/state/t3-smart-router"
+    )
     return pathlib.Path(path).expanduser()
 
 
 def parse_time(text):
-    """ISO-8601 with an offset or a trailing Z. A time with no offset is taken as local."""
+    """解析带时区偏移或 Z 结尾的 ISO-8601 时间；无时区按本地时间处理。"""
     value = dt.datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
     if value.tzinfo is None:
         value = value.astimezone()
@@ -59,9 +70,9 @@ def stamp(value):
 
 
 def backoff(failures, window):
-    """How long to wait before probing when the provider gave no reset time.
+    """provider 未给出重置时间时的探测等待。
 
-    1 h, 2 h, 4 h, then 24 h. A weekly window starts at 24 h and doubles, up to 7 days.
+    依次为 1 小时、2 小时、4 小时、24 小时；每周窗口从 24 小时开始翻倍，最多 7 天。
     """
     step = max(failures, 1) - 1
     if window == "weekly":
@@ -90,7 +101,7 @@ def load(folder):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
-        sys.exit(f"{path} is not valid JSON. Fix or delete it; it holds no work, only usage state.")
+        sys.exit(f"{path} 不是合法 JSON。请修复或删除它；里面只保存额度状态，不含任务。")
     data.setdefault("instances", {})
     return data
 
@@ -105,7 +116,7 @@ def save(folder, data, now):
 
 
 def effective(entry, now):
-    """The state that matters for routing, worked out from the stored one and the clock."""
+    """根据存储状态和当前时间计算路由实际使用的状态。"""
     status = entry.get("status", "available")
     if status != "limited":
         return status
@@ -129,19 +140,19 @@ def describe(name, entry, now):
 
 
 def line(row):
-    text = f"{row['instance']}: {row['state']}"
+    text = f"{row['instance']}: {row['state']}（{STATE_LABELS.get(row['state'], row['state'])}）"
     if row["state"] == "limited":
         hours, minutes = divmod(row["waitMinutes"], 60)
-        wait = f"{hours} h {minutes} min" if hours else f"{minutes} min"
-        text += f" until {row.get('probeAfter') or row.get('resetsAt')} ({wait} left)"
+        wait = f"{hours} 小时 {minutes} 分钟" if hours else f"{minutes} 分钟"
+        text += f" 至 {row.get('probeAfter') or row.get('resetsAt')}（还剩 {wait}）"
     elif row["state"] == "ready_to_probe":
-        text += " (its wait is over: run `probe`, then give it one small task)"
+        text += "（等待已结束：先运行 `probe`，再给一个低风险小任务）"
     elif row["state"] == "probing":
-        text += " (one small task only; then `ok` or `limit`)"
+        text += "（只接一个低风险小任务；随后执行 `ok` 或 `limit`）"
     if row.get("window"):
-        text += f" · window {row['window']}"
+        text += f" · 窗口 {row['window']}"
     if row.get("failures"):
-        text += f" · failures {row['failures']}"
+        text += f" · 失败 {row['failures']} 次"
     if row.get("source"):
         text += f" · {row['source']}"
     return text
@@ -157,32 +168,32 @@ def emit(rows, as_json):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--state-dir", help="Folder for providers.json (default: ~/.local/state/t3-orchestrator)")
+    parser.add_argument("--state-dir", help="providers.json 所在目录（默认 ~/.local/state/t3-smart-router）")
     parser.add_argument("--now", help=argparse.SUPPRESS)
-    parser.add_argument("--json", action="store_true", help="Print JSON")
+    parser.add_argument("--json", action="store_true", help="输出 JSON")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    status = commands.add_parser("status", help="What each instance can take right now")
-    status.add_argument("instances", nargs="*", help="Instances to show; unknown ones are available")
+    status = commands.add_parser("status", help="查看每个实例当前可接的任务")
+    status.add_argument("instances", nargs="*", help="要显示的实例；未记录的实例视为可用")
 
-    limit = commands.add_parser("limit", help="This instance ran out of usage")
+    limit = commands.add_parser("limit", help="该实例额度已耗尽")
     limit.add_argument("instance")
-    limit.add_argument("--resets-at", help="Reset time the provider reported, ISO-8601")
+    limit.add_argument("--resets-at", help="provider 给出的重置时间，ISO-8601")
     limit.add_argument("--window", choices=WINDOWS, default="unknown")
-    limit.add_argument("--source", default="", help="Where you saw it: thread id and a short quote")
+    limit.add_argument("--source", default="", help="依据：线程 id 和简短引用")
 
-    probe = commands.add_parser("probe", help="Start testing a limited instance whose wait is over")
+    probe = commands.add_parser("probe", help="开始探测等待已结束的受限实例")
     probe.add_argument("instance")
-    probe.add_argument("--force", action="store_true", help="Probe even if the wait is not over")
+    probe.add_argument("--force", action="store_true", help="即使等待未结束也强制探测")
 
-    ok = commands.add_parser("ok", help="The instance works again")
+    ok = commands.add_parser("ok", help="实例已恢复正常")
     ok.add_argument("instance")
 
-    broken = commands.add_parser("broken", help="Auth, network or binary failure, not quota")
+    broken = commands.add_parser("broken", help="认证、网络或二进制失败，不是额度问题")
     broken.add_argument("instance")
     broken.add_argument("--source", default="")
 
-    forget = commands.add_parser("forget", help="Drop the entry")
+    forget = commands.add_parser("forget", help="删除记录")
     forget.add_argument("instance")
 
     args = parser.parse_args(argv)
@@ -194,7 +205,7 @@ def main(argv=None):
         names = args.instances or sorted(entries)
         rows = [describe(name, entries.get(name, {}), now) for name in names]
         if not rows and not args.json:
-            print("No instance is recorded: all of them are available.")
+            print("尚未记录任何实例：全部可用。")
         else:
             emit(rows, args.json)
         return 0
@@ -226,7 +237,10 @@ def main(argv=None):
             state = effective(entry, now)
             if state not in ("ready_to_probe", "probing") and not args.force:
                 emit(describe(name, entry, now), args.json)
-                print(f"Not probing {name}: it is {state}. Use --force only if the user says it is back.", file=sys.stderr)
+                print(
+                    f"不探测 {name}：当前状态为 {state}。只有用户确认恢复后才使用 --force。",
+                    file=sys.stderr,
+                )
                 return 1
             entry = dict(entry, status="probing")
         elif args.command == "ok":
@@ -237,7 +251,7 @@ def main(argv=None):
             entries.pop(name, None)
             save(folder, data, now)
             if not args.json:
-                print(f"{name}: forgotten")
+                print(f"{name}: 已删除记录")
             return 0
 
         entries[name] = entry
