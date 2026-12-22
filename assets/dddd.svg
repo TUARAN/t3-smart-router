@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" role="img" aria-label="DDDD · 懂得都懂智能路由">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.5" fill="#355365"/></pattern>
+    <path id="d" fill-rule="evenodd" d="M0 0h66a84 84 0 0 1 0 168H0zm44 42v84h22a42 42 0 0 0 0-84z"/>
+  </defs>
+  <rect width="960" height="400" fill="#102032"/>
+  <rect width="960" height="400" fill="url(#grid)"/>
+  <g transform="translate(156 92)" fill="#f5f4ea">
+    <use href="#d"/><use href="#d" x="166"/><use href="#d" x="332"/><use href="#d" x="498" fill="#73ebd4"/>
+  </g>
+  <path d="M0 176h100v110h760V176h100M222 286v-26m166 26v-26m166 26v-26m166 26v-26" fill="none" stroke="#73ebd4" stroke-width="3"/>
+  <g fill="#ffba69"><circle cx="100" cy="176" r="8"/><circle cx="860" cy="176" r="8"/></g>
+  <text x="480" y="345" text-anchor="middle" fill="#f5f4ea" font-family="sans-serif" font-size="26" letter-spacing="4">懂得都懂智能路由 · T3 CODE</text>
+</svg>
