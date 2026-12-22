@@ -1,50 +1,28 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-    <img alt="T3智能路由：把任务拆给不同 T3 线程，为每项任务挑选合适的模型，在额度耗尽时继续推进。" src="assets/banner-light.png" width="100%">
-  </picture>
-</p>
+[![DDDD「懂得都懂」智能路由](assets/dddd.svg)](https://2aran.com/tools/dddd)
 
-<p align="center">
-  <a href="https://skills.sh"><img alt="Agent skill" src="https://img.shields.io/badge/agent%20skill-T3%20Code-f1b82d?style=flat-square&labelColor=2b1b0f"></a>
-  <img alt="Works with Claude Code, Codex and OpenCode" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20OpenCode-dce7f5?style=flat-square&labelColor=2b1b0f">
-  <img alt="T3 Code 0.1.12 or newer" src="https://img.shields.io/badge/T3%20Code-%E2%89%A5%200.1.12-fdfcfa?style=flat-square&labelColor=2b1b0f">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f1b82d?style=flat-square&labelColor=2b1b0f"></a>
-</p>
+# DDDD「懂得都懂」智能路由
 
-<p align="center">
-  <b>T3智能路由：一个主线程，任务各用合适的模型，账号额度用尽时仍有退路。</b>
-</p>
+在 T3 Code 里用一句话交代任务。主线程按任务难度和可用模型分工，最后汇总改动、测试结果和待确认的问题。
 
-<p align="center">
-  中文二次开发分支，基于 <a href="https://github.com/wincrack07/t3-orchestrator">wincrack07/t3-orchestrator</a>（MIT）。
-</p>
+[产品与上手指南](https://2aran.com/tools/dddd) · [路由规则](references/model-routing.md) · [额度处理](references/usage-limits.md) · [MIT](LICENSE)
+
+## 开始使用
+
+在终端运行，选择 T3 主线程使用的 Claude Code、Codex 或 OpenCode。已安装旧版的用户也可以用同一命令更新。
 
 ```bash
 npx skills add TUARAN/t3-smart-router
 ```
 
-然后在 [T3 Code](https://github.com/pingdotgg/t3code) 线程里说：
+新开一个加载了技能的 T3 Code 主线程，把下面这句话作为普通文本发送。
 
-> **帮我智能路由，任务是：……**
+> @DDDD 给登录模块补上多账号切换测试，再请另一个模型审查边界情况。
 
-例如：
+已经讲清任务时，单独发 `@DDDD` 即可。没有待办时，主线程会询问任务。小任务直接处理。保留旧口令“帮我智能路由，任务是：……”。
 
-> 帮我智能路由，任务是：把当前仓库的登录模块改成支持多账号，并补测试。
+`@DDDD` 是技能识别的消息前缀，无需在 @ 菜单选人或文件。若未识别，请核对当前主线程的技能列表里是否有 `t3-smart-router`，并确认 T3 的编排工具可用。
 
----
-
-## ✦ 改造过程：从 t3-orchestrator 到 T3智能路由
-
-本仓库是面向中文用户二次开发的**智能路由 harness 技能**：它在 T3 Code（ADE 控制台）的 lead harness 里运行，负责把任务按角色分派给不同 provider/harness、模型和 effort，并维护额度账本。它不是新的 harness，也不是独立后台代理。
-
-1. **Fork 与审阅。** 从 `wincrack07/t3-orchestrator`（MIT）fork 为 `TUARAN/t3-smart-router`，保留上游仓库作为 `upstream`。逐项审阅 `SKILL.md`、两份 `references`、`scripts/ledger.py` 和 `scripts/profiles.py`，确认脚本只读取 T3 模型 manifest、Codex `models_cache.json` 和 settings 中的 `homePath`，不读取凭据；上游 17 项单元测试全部通过。
-2. **重命名与触发语。** 技能 ID 从 `t3-orchestrator` 改为 `t3-smart-router`，对外名称与文档标题统一为 **T3智能路由**；触发语改为 **“帮我智能路由，任务是：……”**，任务范围从“任务是：”之后开始，同时保留“智能路由”“拆给不同模型/线程做”等说法。
-3. **中文化改造。** 翻译 `SKILL.md`、本 README、`references/model-routing.md` 和 `references/usage-limits.md`；`ledger.py`、`profiles.py` 的 docstring、帮助、状态行与错误提示改为中文，JSON 的 `state`/`tier`/`flags` 键值保持英文供程序读取，人类可读输出补充中文说明。
-4. **本土化适配。** 状态目录改为 `~/.local/state/t3-smart-router/`（兼容旧环境变量 `T3_ORCHESTRATOR_STATE`）；`profiles.py` 增加中文模型描述关键词分级；主线程面向用户的汇报默认中文，技术字段与命令保留原文。
-5. **安装与验证。** 安装到 `~/.claude/skills/t3-smart-router`、`~/.codex/skills/t3-smart-router`、`~/.agents/skills/t3-smart-router` 并移除旧的 `t3-orchestrator` 副本；`profiles.py refresh` 写入 42 个模型（2 个 Gemini 模型未分级），`ledger.py status` 正常，17 项单元测试通过。提交 `e176f01 feat: 中文化并改造为 T3智能路由`。
-
-完整设计与过程记录见站内调研文章《T3智能路由：把 t3-orchestrator 改造成中文智能路由 harness 的过程与设计》。
+基于 [wincrack07/t3-orchestrator](https://github.com/wincrack07/t3-orchestrator)（MIT）开发。[阅读中文化设计记录](https://2aran.com/articles/research/topics/t3-smart-router-localization)。
 
 ## ✦ 它做什么
 
@@ -136,13 +114,7 @@ flowchart LR
 | **skills CLI** | `npx skills add TUARAN/t3-smart-router` |
 | **手动复制** | 把本目录复制到 `~/.claude/skills/t3-smart-router`、`~/.codex/skills/t3-smart-router`，或 OpenCode 的 skills 目录（本机为 `~/.agents/skills/t3-smart-router`） |
 
-技能目录名 `t3-smart-router` 对应技能 ID；面向用户的名称与触发语是 **T3智能路由** / **“帮我智能路由，任务是：……”**。
-
-**可用指令示例：**
-
-- *“帮我智能路由，任务是：修复支付回调重复扣款并补回归测试。”*
-- *“帮我智能路由，任务是：把这份文档里的 5 个改进点拆给不同模型实现。”*
-- *“帮我智能路由，任务是：重构这个模块，并用另一个模型做 review。”*
+技能 ID 和安装目录沿用 `t3-smart-router`，升级后继续使用原有额度账本。
 
 <details>
 <summary><b>运行要求</b></summary>
@@ -161,7 +133,7 @@ flowchart LR
 - 真实账号额度耗尽的端到端检测尚未在满额用尽账号上验证：T3 内部维护 limited 状态与重置时间，但工具未必把它暴露给 Agent，因此技能会退回到读取线程动态文本。新 provider 的错误措辞可能需要在 `references/usage-limits.md` 里补充匹配模式。
 - 线程跨 provider 迁移时，T3 只交接一部分对话上下文（budgeted handoff），所以 handoff 消息必须自包含，运行文件才是完整事实来源。
 - 状态默认保存在 `~/.local/state/t3-smart-router/`，不包含任何凭据。`profiles.py` 只读取 T3 模型 manifest、各 Codex home 的 `models_cache.json` 和 T3 设置里 Codex 实例的 `homePath`，不读其他字段。
-- 本地化改动：中文版技能说明、中文路由规则与额度规则、触发器改为“帮我智能路由，任务是：……”，脚本输出与帮助改为中文，支持中文模型描述分级，状态目录改为 `~/.local/state/t3-smart-router`（兼容旧环境变量 `T3_ORCHESTRATOR_STATE`）。
+- 本地化改动：中文版技能说明、中文路由规则与额度规则、支持 `@DDDD` 和原有中文口令，脚本输出与帮助改为中文，支持中文模型描述分级，状态目录改为 `~/.local/state/t3-smart-router`（兼容旧环境变量 `T3_ORCHESTRATOR_STATE`）。
 - 兼容性提示：T3 在 `orchestrator_capabilities` 中仍会把其他 harness（例如 WorkBuddy）列出来；是否能作为子任务目标，以其 `canRunChildTask`、`canRunCrossProviderChildTask` 和模型列表为准。技能本身无法在 WorkBuddy 线程中加载。
 
 </details>
